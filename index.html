@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>吸水性计算器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 15px;
+            font-size: 16px;
+        }
+        
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+                font-size: 14px;
+            }
+            .section {
+                padding: 10px;
+            }
+            input, button {
+                padding: 12px;
+                font-size: 16px;
+            }
+            h2 {
+                font-size: 1.2rem;
+            }
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input {
+            width: 100%;
+            padding: 8px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px;
+            border: none;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        button.secondary {
+            background-color: #f0f0f0;
+            color: #333;
+        }
+        button.clear-btn {
+            background-color: #ADD8E6;
+            color: #333;
+            margin-bottom: 15px;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            background-color: #f5f5f5;
+            font-family: monospace;
+        }
+        h2 {
+            color: #2c3e50;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+        }
+        .history-item {
+            padding: 8px;
+            margin: 5px 0;
+            background-color: #f9f9f9;
+            border-left: 3px solid #4CAF50;
+            cursor: pointer;
+        }
+        .history-item:hover {
+            background-color: #eee;
+        }
+
+    </style>
+</head>
+<body>
+    <h1>吸水性计算器</h1>
+    
+    <div class="section">
+        <button class="clear-btn" onclick="clearAllInputs()">清空全部数值</button>
+        <h2>第一步：比例计算</h2>
+        <div class="input-group">
+            <label>样品吸水前重量 (g):</label>
+            <input type="number" id="weight" step="0.01" min="0" placeholder="例如: 0.72">
+        </div>
+        <div class="input-group">
+            <label>吸水量 (g):</label>
+            <input type="number" id="water" step="0.01" min="0" placeholder="例如: 40.25">
+        </div>
+        
+        <button onclick="calculateRatio()">计算比例</button>
+        
+        <div class="result" id="ratioResult">
+            <strong>比例计算结果:</strong><br>
+            <span id="ratioValue"></span>
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>第二步：溶剂总量计算</h2>
+        <div class="input-group">
+            <label>样品重量 (g):</label>
+            <input type="number" id="sampleWeight" step="0.01" min="0" placeholder="例如: 1.00">
+        </div>
+        <div class="input-group">
+            <label>每0.1g吸收量 (ml):</label>
+            <input type="number" id="absorption" step="0.01" min="0" placeholder="例如: 5.6">
+        </div>
+        
+        <button onclick="calculateSolvent()">计算溶剂总量</button>
+        
+        <div class="result" id="solventResult">
+            <strong>溶剂总量计算结果:</strong><br>
+            <span id="solventValue"></span>
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>历史记录</h2>
+        <div id="historyList"></div>
+        <button class="secondary" onclick="clearHistory()">清除历史</button>
+    </div>
+
+    <script>
+        // 保存历史记录
+        function saveHistory(weight, water, sampleWeight, absorption, ratio, totalSolvent) {
+            const history = JSON.parse(localStorage.getItem('waterCalcHistory') || '[]');
+            const newRecord = {
+                date: new Date().toLocaleString(),
+                weight,
+                water,
+                sampleWeight,
+                absorption,
+                ratio,
+                totalSolvent
+            };
+            history.unshift(newRecord);
+            if (history.length > 10) history.pop();
+            localStorage.setItem('waterCalcHistory', JSON.stringify(history));
+            renderHistory();
+        }
+        
+        // 渲染历史记录
+        function renderHistory() {
+            const history = JSON.parse(localStorage.getItem('waterCalcHistory') || '[]');
+            const historyList = document.getElementById('historyList');
+            historyList.innerHTML = '';
+            
+            history.forEach(record => {
+                const item = document.createElement('div');
+                item.className = 'history-item';
+                item.innerHTML = `
+                    <div>${record.date}</div>
+                    <div>比例: 0.1 : ${record.ratio.toFixed(9)}</div>
+                    <div>溶剂: ${record.sampleWeight}g加入${record.totalSolvent.toFixed(1)}ml</div>
+                `;
+                item.onclick = () => fillFromHistory(record);
+                historyList.appendChild(item);
+            });
+        }
+        
+        // 从历史记录填充
+        function fillFromHistory(record) {
+            document.getElementById('weight').value = record.weight;
+            document.getElementById('water').value = record.water;
+            document.getElementById('sampleWeight').value = record.sampleWeight;
+            document.getElementById('absorption').value = record.absorption;
+        }
+        
+        // 清空所有输入和结果
+        function clearAllInputs() {
+            document.getElementById('weight').value = '';
+            document.getElementById('water').value = '';
+            document.getElementById('sampleWeight').value = '';
+            document.getElementById('absorption').value = '';
+            document.getElementById('ratioValue').innerHTML = '';
+            document.getElementById('solventValue').innerHTML = '';
+        }
+        
+        // 清除历史记录
+        function clearHistory() {
+            localStorage.removeItem('waterCalcHistory');
+            renderHistory();
+        }
+        
+        function calculateRatio() {
+            const weight = parseFloat(document.getElementById('weight').value);
+            const water = parseFloat(document.getElementById('water').value);
+            
+            if (isNaN(weight) || isNaN(water) || weight <= 0) {
+                document.getElementById('ratioValue').innerHTML = "请输入有效的正数";
+                return;
+            }
+            
+            const ratio = (water / weight) * 0.1;
+            document.getElementById('ratioValue').innerHTML = `0.1 : ${ratio.toFixed(9)}`;
+        }
+        
+        function calculateSolvent() {
+            const sampleWeight = parseFloat(document.getElementById('sampleWeight').value);
+            const absorption = parseFloat(document.getElementById('absorption').value);
+            
+            if (isNaN(sampleWeight) || isNaN(absorption) || sampleWeight <= 0) {
+                document.getElementById('solventValue').innerHTML = "请输入有效的正数";
+                return;
+            }
+            
+            // 新计算公式：
+            // 额外溶剂量 = 样品重量 / (0.1 / 每0.1g吸收量)
+            // 总溶剂量 = 额外溶剂量 + (样品重量 / 0.1)
+            const extraSolvent = sampleWeight / (0.1 / absorption);
+            const baseSolvent = sampleWeight / 0.1;
+            const totalSolvent = extraSolvent + baseSolvent;
+            
+            document.getElementById('solventValue').innerHTML = `
+                ${sampleWeight.toFixed(2)} g加入${totalSolvent.toFixed(1)} ml<br>
+                计算过程：<br>
+                - 额外溶剂量 = ${sampleWeight.toFixed(2)} / (0.1 / ${absorption.toFixed(1)}) = ${extraSolvent.toFixed(1)} ml<br>
+                - 基础溶剂量 = ${sampleWeight.toFixed(2)} / 0.1 = ${baseSolvent.toFixed(1)} ml<br>
+                - 总溶剂量 = ${extraSolvent.toFixed(1)} + ${baseSolvent.toFixed(1)} = ${totalSolvent.toFixed(1)} ml<br>
+	(每0.10 g 样品吸收${absorption.toFixed(1)} ml溶剂，因此额外加入溶剂${extraSolvent.toFixed(1)} ml)
+            `;
+            
+            // 获取第一步的值
+            const weight = parseFloat(document.getElementById('weight').value);
+            const water = parseFloat(document.getElementById('water').value);
+            
+            // 如果两步都计算过则保存历史
+            if (weight > 0 && water > 0) {
+                const ratio = (water / weight) * 0.1;
+                saveHistory(weight, water, sampleWeight, absorption, ratio, totalSolvent);
+            }
+        }
+        
+        // 初始化时渲染历史记录
+        window.onload = renderHistory;
+    </script>
+</body>
+</html>
