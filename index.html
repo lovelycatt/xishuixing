@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>溶液体积计算器 (0.1g/mL + 吸收补偿)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        .card {
+            background: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="card w-full max-w-md p-8">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-2xl font-bold text-gray-800">吸水性计算器</h1>
+            <p class="text-gray-500 mt-2">预设浓度比例：<span class="font-semibold text-blue-600">0.1 g/mL</span></p>
+        </div>
+
+        <!-- Input Section -->
+        <div class="space-y-5">
+            <!-- Sample Weight -->
+            <div>
+                <label for="weight" class="block text-sm font-medium text-gray-700 mb-1.5">
+                    1. 样品重量 (g)
+                </label>
+                <div class="relative">
+                    <input 
+                        type="number" 
+                        id="weight" 
+                        step="any"
+                        placeholder="0.00" 
+                        class="block w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-lg"
+                    >
+                    <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-gray-400 font-medium">
+                        g
+                    </div>
+                </div>
+            </div>
+
+            <!-- Absorption Rate -->
+            <div>
+                <label for="absorption" class="block text-sm font-medium text-gray-700 mb-1.5">
+                    2. 样品吸收补偿 (每 0.10g 样品吸收量)
+                </label>
+                <div class="relative">
+                    <input 
+                        type="number" 
+                        id="absorption" 
+                        step="any"
+                        value="0"
+                        placeholder="如：0.05" 
+                        class="block w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all text-lg"
+                    >
+                    <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-gray-400 font-medium">
+                        mL
+                    </div>
+                </div>
+                <p class="mt-1.5 text-xs text-gray-400">设置样品因吸水或损耗额外需要的体积</p>
+            </div>
+
+            <!-- Result Display -->
+            <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-100 mt-6">
+                <div class="text-sm text-blue-600 font-bold uppercase tracking-wider mb-2">建议溶剂总量</div>
+                <div class="flex items-baseline">
+                    <span id="result" class="text-5xl font-extrabold text-blue-700 tracking-tight">0</span>
+                    <span class="ml-2 text-2xl font-bold text-blue-600">mL</span>
+                </div>
+                
+                <div id="breakdown" class="mt-4 pt-4 border-t border-blue-200/50 text-xs text-blue-800 space-y-1 hidden">
+                    <div class="flex justify-between">
+                        <span>基础体积 (重量/0.1):</span>
+                        <span id="base-vol">0 mL</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span>吸收补偿 (基础*吸收值):</span>
+                        <span id="abs-vol">0 mL</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dynamic Formula Note -->
+            <div class="bg-gray-800 rounded-xl p-4 shadow-inner">
+                <div class="text-[10px] text-gray-400 font-mono uppercase tracking-widest mb-2">实时计算过程</div>
+                <div id="dynamic-formula" class="text-sm text-green-400 font-mono break-all leading-relaxed">
+                    等待输入数据...
+                </div>
+            </div>
+
+            <!-- Experimental Note -->
+            <div id="note-container" class="bg-amber-50 rounded-xl p-4 border border-amber-100 hidden">
+                <div class="text-[10px] text-amber-600 font-bold uppercase mb-1">实验备注参考</div>
+                <div id="experimental-note" class="text-sm text-amber-800 leading-relaxed italic">
+                    <!-- Dynamic content -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const weightInput = document.getElementById('weight');
+        const absorptionInput = document.getElementById('absorption');
+        const resultDisplay = document.getElementById('result');
+        const breakdown = document.getElementById('breakdown');
+        const baseVolText = document.getElementById('base-vol');
+        const absVolText = document.getElementById('abs-vol');
+        const dynamicFormula = document.getElementById('dynamic-formula');
+        const noteContainer = document.getElementById('note-container');
+        const experimentalNote = document.getElementById('experimental-note');
+
+        const BASE_RATIO = 0.1;
+
+        function calculate() {
+            const weight = parseFloat(weightInput.value);
+            const absRate = parseFloat(absorptionInput.value) || 0;
+
+            if (isNaN(weight) || weight <= 0) {
+                resultDisplay.textContent = '0';
+                breakdown.classList.add('hidden');
+                noteContainer.classList.add('hidden');
+                dynamicFormula.innerHTML = '<span class="text-gray-500 underline text-xs">等待输入重量以显示公式...</span>';
+                return;
+            }
+
+            // 1. 基础体积
+            const baseVolume = weight / BASE_RATIO;
+            
+            // 2. 吸收补偿
+            const compensationVolume = baseVolume * absRate;
+
+            // 3. 总计
+            const totalVolume = baseVolume + compensationVolume;
+
+            // 格式化函数：用于过程展示的精度（最多4位）
+            const formatProc = (num) => Number(Math.round(num + 'e4') + 'e-4');
+            
+            const totalFormatted = formatProc(totalVolume);
+            const baseFormatted = formatProc(baseVolume);
+            const absFormatted = formatProc(compensationVolume);
+            
+            resultDisplay.textContent = totalFormatted.toLocaleString();
+            
+            // 更新明细
+            baseVolText.textContent = baseFormatted + ' mL';
+            absVolText.textContent = absFormatted + ' mL';
+            breakdown.classList.remove('hidden');
+
+            // 更新动态公式展示
+            dynamicFormula.innerHTML = `
+                <div class="flex flex-col gap-2 text-[13px]">
+                    <div>基础 = 重量 / 0.1 = <span class="text-white font-bold">${weight} / 0.1</span> = <span class="text-white">${baseFormatted}</span></div>
+                    <div>补偿 = (重量 / 0.1) * 吸收值 = <span class="text-white font-bold">${baseFormatted} * ${absRate}</span> = <span class="text-white">${absFormatted}</span></div>
+                    <div class="mt-1 pt-1 border-t border-gray-700">
+                        总计 = 基础 + 补偿 = <span class="text-white font-bold">${baseFormatted} + ${absFormatted}</span> = <span class="text-yellow-400 font-bold">${totalFormatted} mL</span>
+                    </div>
+                </div>
+            `;
+
+            // 更新实验备注：所有体积数值（含每0.1g吸收量）均保留1位小数点
+            noteContainer.classList.remove('hidden');
+            experimentalNote.innerHTML = `
+                ${weight.toFixed(2)} g加入${totalVolume.toFixed(1)} ml（每 0.10 g 样品吸收 ${absRate.toFixed(1)} ml溶剂，因此额外加入溶剂 ${compensationVolume.toFixed(1)} ml）
+            `;
+        }
+
+        // 监听输入
+        [weightInput, absorptionInput].forEach(el => {
+            el.addEventListener('input', calculate);
+            el.addEventListener('keydown', (e) => {
+                if (e.key === '-' || e.key === 'e') e.preventDefault();
+            });
+        });
+    </script>
+</body>
+</html>
